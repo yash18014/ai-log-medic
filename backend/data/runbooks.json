@@ -1,0 +1,65 @@
+[
+  {
+    "id": "RB-001",
+    "title": "SSL/TLS Certificate Expiry on Reverse Proxy & Mobile API Gateway",
+    "service": "nginx-ingress / api-gateway",
+    "severity": "CRITICAL",
+    "symptoms": "SSL_ERROR_EXPIRED_CERT_ALERT, TLS handshake failure, ERR_CERT_DATE_INVALID, HTTPS 526/495 errors on mobile and web clients",
+    "root_cause": "The Let's Encrypt or internal X.509 leaf certificate on the reverse proxy expired because the automated certbot renewal cron hook failed to reload Nginx.",
+    "fix_commands": "sudo certbot renew --force-renewal && sudo nginx -t && sudo systemctl reload nginx"
+  },
+  {
+    "id": "RB-002",
+    "title": "Database Connection Pool Exhaustion (Max Connections Reached)",
+    "service": "postgres-primary / node-api",
+    "severity": "CRITICAL",
+    "symptoms": "FATAL: remaining connection slots are reserved, TimeoutError: ResourceRequest timed out, SequelizeConnectionAcquireTimeoutError, P2024 connection pool timeout",
+    "root_cause": "Unclosed database transactions or a sudden spike in concurrent API workers exhausted the maximum connection pool limit (max_connections=100).",
+    "fix_commands": "psql -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE state = 'idle in transaction' AND state_change < now() - interval '5 minutes';\" && pm2 reload api-worker"
+  },
+  {
+    "id": "RB-003",
+    "title": "Node.js Worker Process OOM Killed (Heap Out of Memory)",
+    "service": "node-backend-worker",
+    "severity": "CRITICAL",
+    "symptoms": "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory, Exit code 137, SIGKILL OOMKiller",
+    "root_cause": "Large unpaginated JSON payload aggregation or unbounded in-memory cache exceeded the default V8 1.5GB old-space memory limit.",
+    "fix_commands": "NODE_OPTIONS=\"--max-old-space-size=4096\" pm2 restart api-worker --update-env && pm2 logs api-worker --lines 50"
+  },
+  {
+    "id": "RB-004",
+    "title": "Nginx 502 Bad Gateway (Upstream Service Unreachable)",
+    "service": "nginx-reverse-proxy",
+    "severity": "HIGH",
+    "symptoms": "connect() failed (111: Connection refused) while connecting to upstream, 502 Bad Gateway, upstream prematurely closed connection",
+    "root_cause": "The upstream Node.js or Python application server crashed or restarted on port 8000/3000 while Nginx continued routing live traffic to the dead socket.",
+    "fix_commands": "sudo systemctl status app-backend && sudo systemctl restart app-backend && sudo tail -n 30 /var/log/nginx/error.log"
+  },
+  {
+    "id": "RB-005",
+    "title": "Linux Root Partition 98% Disk Utilization (/var/log & Container Bloat)",
+    "service": "linux-host-storage",
+    "severity": "HIGH",
+    "symptoms": "ENOSPC: no space left on device, Write failed: disk quota exceeded, journald log rotation stalled, Docker overlay2 disk pressure",
+    "root_cause": "Unrotated application debug logs in /var/log and dangling Docker build layers consumed all available inodes and blocks on /dev/sda1.",
+    "fix_commands": "sudo journalctl --vacuum-time=2d && docker system prune -af --volumes && df -h /"
+  },
+  {
+    "id": "RB-006",
+    "title": "API Gateway Rate Limit Spike & JWT Auth Verification Failure",
+    "service": "auth-service / redis-cache",
+    "severity": "MEDIUM",
+    "symptoms": "JsonWebTokenError: invalid signature, HTTP 429 Too Many Requests burst, Redis ECONNREFUSED on token blacklist lookup",
+    "root_cause": "A misconfigured client retry loop flooded the authentication endpoint while Redis session cache hit maxmemory eviction.",
+    "fix_commands": "redis-cli FLUSHDB && sudo systemctl restart redis-server && curl -I http://localhost:5000/api/health"
+  },
+  {
+    "id": "RB-007",
+    "title": "React Undefined State TypeError",
+    "service": "react-frontend",
+    "severity": "HIGH",
+    "symptoms": "TypeError: Cannot read properties of undefined, reading 'toUpperCase', handleUpchange, react-dom",
+    "root_cause": "Component state initialized with empty useState() instead of an empty string or handler attached to wrong onChange event.",
+    "fix_commands": "nitialize useState(\"\") with empty string and separate textarea onChange from button onClick"
+  }
+]
